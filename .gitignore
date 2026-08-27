@@ -1,0 +1,6 @@
+.build-app-root/
+.build-app-data/
+.build-cache/
+*.dll
+*.log
+*.whbackup
