@@ -1,8 +1,9 @@
-# Explorer Mixed Name Sort for Windhawk
+# Explorer Mixed Folder and File Sorting for Windhawk
 
-A narrowly scoped Windhawk mod for Windows 11 File Explorer. It makes files
-and folders participate in one continuous natural Name order instead of two
-separate blocks.
+A Windhawk mod for Windows 11 File Explorer that puts folders and files into
+one continuous order instead of two separate blocks. It supports Name and
+other comparable Details-view columns, including Date modified and Date
+created.
 
 For example, ascending Name sorting becomes:
 
@@ -17,23 +18,29 @@ Gamma 2 - file.txt
 Gamma 10 - folder
 ```
 
-Descending sorting reverses that same continuous sequence.
+Descending sorting reverses that same continuous sequence. Date columns use
+the property values supplied by Explorer, so a recently modified folder can
+appear directly beside a recently modified file.
 
 ## Scope and design
 
 - Applies only to filesystem folders handled by Explorer's `CFSFolder` shell
   implementation.
-- Changes only Name/default-name comparisons (column zero).
-- Uses Explorer display names with `StrCmpLogicalW`, preserving Windows natural
-  number sorting.
-- Uses in-folder parsing names as a deterministic tie-breaker when hidden file
-  extensions make two display names identical.
-- Delegates every non-Name column to Explorer's original comparator.
+- For same-type pairs (file/file or folder/folder), delegates to Explorer's
+  original comparator.
+- For file/folder pairs sorted by Name, uses Explorer display names with
+  `StrCmpLogicalW`, preserving Windows natural number sorting.
+- For other columns, asks `IShellFolder2` for the active column's property key,
+  retrieves both typed property values, and compares them with the Windows
+  property-system comparator.
+- Uses Name as a deterministic tie-breaker when two property values compare
+  equally.
+- Maintains a bounded, short-lived cache of folder types and typed property
+  values during a sort pass to avoid repeatedly querying the shell.
 - Does not hook navigation, activation, tabs, shortcuts, or address-bar code.
 
-Keeping other columns native is intentional. Folder values are absent or not
-meaningfully comparable for many columns, so forcing them into one ordering can
-produce an inconsistent comparator.
+The mod does not invent missing metadata. If Explorer has no value for a folder
+in the selected column, Windows' normal empty-value ordering applies.
 
 ## Compatibility
 
@@ -46,7 +53,12 @@ Developed and tested on:
 The hook targets an `IShellFolder` vtable method rather than a private symbol,
 but internal Explorer implementations can still change between Windows builds.
 Virtual folders, search results, archives, libraries, and third-party namespace
-extensions are intentionally outside the guaranteed scope.
+extensions are outside the guaranteed scope.
+
+The Size column has an important limitation: Explorer does not calculate native
+folder sizes. For meaningful file/folder Size sorting, a separate provider such
+as Better file sizes in Explorer details must supply folder-size values. Its
+folder-size calculation is optional and is not enabled by this mod.
 
 ## Installation
 
@@ -86,21 +98,24 @@ instead.
 
 ## Verification
 
-The v0.1.1 implementation was checked with interleaved file/folder names.
+The v0.2.0 implementation was checked with deliberately interleaved names and
+timestamps, as well as a 759-item Downloads folder.
 
 | Check | Result |
 |---|---|
 | Name ascending | Passed: one natural A-Z sequence |
 | Name descending | Passed: exact reverse continuous sequence |
-| Refresh while Name-sorted | Passed |
-| Switch to Date modified | Passed; native folder/file grouping retained |
-| Switch to Size | Passed; native behavior retained |
-| Switch back to Name | Passed; mixed ordering restored |
+| Date modified ascending | Passed: exact continuous oldest-to-newest sequence |
+| Date modified descending | Passed: exact continuous newest-to-oldest sequence |
+| Date created ascending/descending | Passed: folders and files remained interleaved |
+| Downloads, 759 items | Passed: folders appeared among files at the correct Date modified positions |
+| Change columns and refresh | Passed; mixed ordering restored consistently |
 | New Explorer tab | Passed; no crash or navigation redirection |
 | Desktop shortcut to the fixture | Passed; target remained open and did not redirect to Desktop |
 | Ordinary subfolder opening | Passed; target remained open and did not redirect to Desktop |
 | C: drive opening | Passed; target remained open and did not redirect to Desktop |
 | Explorer process restart | Passed; Windhawk reinjected the mod and mixed Name sorting resumed |
+| Post-sort CPU check | Passed: Explorer settled to 0.0 CPU seconds over a five-second sample |
 
 The exact published source compiles cleanly for x86 and x64 under Windhawk 2.0
 alpha 3. Windhawk's official repository compile helper does not parse the
@@ -133,10 +148,11 @@ containing only:
 mods/explorer-mixed-name-sort.wh.cpp
 ```
 
-The file's `@github` metadata must match the pull-request author. The suggested
-first submission should keep the current Name-only scope and document the
-filesystem-only limitation. Broader mixed sorting can be considered later only
-with column-specific, comparator-safe behavior.
+The file's `@github` metadata must match the pull-request author. Version 0.2.0
+is suitable for upstream review as a standalone mod: it is narrowly confined to
+filesystem sorting, uses typed property comparison for non-Name columns, and
+documents the missing-folder-metadata and namespace limitations. No upstream
+pull request or external message has been sent.
 
 Related background:
 
