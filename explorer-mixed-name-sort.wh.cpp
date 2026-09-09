@@ -1,12 +1,33 @@
 // ==WindhawkMod==
 // @id              explorer-mixed-name-sort
 // @name            Explorer mixed folder and file sorting
-// @description     Sorts filesystem folders and files together in one continuous order for every comparable File Explorer column
-// @version         0.2.0
+// @description     Sorts filesystem folders and files together in one continuous order in Explorer and standard file dialogs
+// @version         0.3.0
 // @author          Adam Love
 // @github          https://github.com/adamlove86
 // @homepage        https://github.com/adamlove86/windhawk-explorer-mixed-name-sort
-// @include         explorer.exe
+// @include         *
+// @exclude         backgroundTaskHost.exe
+// @exclude         clang++.exe
+// @exclude         consent.exe
+// @exclude         conhost.exe
+// @exclude         csrss.exe
+// @exclude         dwm.exe
+// @exclude         fontdrvhost.exe
+// @exclude         g++.exe
+// @exclude         LockApp.exe
+// @exclude         lsass.exe
+// @exclude         lld.exe
+// @exclude         SearchHost.exe
+// @exclude         services.exe
+// @exclude         ShellExperienceHost.exe
+// @exclude         smss.exe
+// @exclude         StartMenuExperienceHost.exe
+// @exclude         svchost.exe
+// @exclude         windhawk.exe
+// @exclude         windhawk-cli.exe
+// @exclude         wininit.exe
+// @exclude         winlogon.exe
 // @compilerOptions -lshlwapi -lshell32 -lole32 -loleaut32 -lpropsys -luuid
 // @license         GPL-3.0
 // ==/WindhawkMod==
@@ -17,17 +38,20 @@
 /*
 # Explorer mixed folder and file sorting
 
-File Explorer normally partitions folders and files into separate blocks. This
-mod compares filesystem folders and files together for every sortable column,
-so values such as **Name**, **Date modified**, **Date created**, **Type**, and
-**Size** form one continuous ascending or descending order.
+File Explorer and standard Windows Open/Save dialogs normally partition folders
+and files into separate blocks. This mod compares filesystem folders and files
+together for every sortable column, so values such as **Name**, **Date
+modified**, **Date created**, **Type**, and **Size** form one continuous
+ascending or descending order.
 
 The comparison uses each column's typed Shell property value rather than its
 formatted text. Name is used as a deterministic tie-breaker. Items which truly
 have no value for a column compare as empty values; for example, folders can
 only mix meaningfully by Size when another mod supplies folder sizes.
 
-The hook is limited to `CFSFolder::CompareIDs`. It does not hook activation,
+The hook is limited to `CFSFolder::CompareIDs`. It is loaded in ordinary
+applications because modern file dialogs run inside the application which opens
+them, but excludes critical Windows processes. It does not hook activation,
 opening, navigation, tab, shortcut, or address-bar code paths.
 */
 // ==/WindhawkModReadme==

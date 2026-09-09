@@ -3,7 +3,7 @@
 A Windhawk mod for Windows 11 File Explorer that puts folders and files into
 one continuous order instead of two separate blocks. It supports Name and
 other comparable Details-view columns, including Date modified and Date
-created.
+created, in both Explorer and standard Windows Open/Save file dialogs.
 
 For example, ascending Name sorting becomes:
 
@@ -26,6 +26,9 @@ appear directly beside a recently modified file.
 
 - Applies only to filesystem folders handled by Explorer's `CFSFolder` shell
   implementation.
+- Loads in ordinary application processes because a standard file dialog runs
+  inside the application that opened it. Critical Windows processes are
+  explicitly excluded.
 - For same-type pairs (file/file or folder/folder), delegates to Explorer's
   original comparator.
 - For file/folder pairs sorted by Name, uses Explorer display names with
@@ -98,8 +101,8 @@ instead.
 
 ## Verification
 
-The v0.2.0 implementation was checked with deliberately interleaved names and
-timestamps, as well as a 759-item Downloads folder.
+The v0.3.0 implementation retains the v0.2.0 Explorer checks below and adds
+support for standard Windows Open/Save dialogs hosted by application processes.
 
 | Check | Result |
 |---|---|
@@ -109,6 +112,7 @@ timestamps, as well as a 759-item Downloads folder.
 | Date modified descending | Passed: exact continuous newest-to-oldest sequence |
 | Date created ascending/descending | Passed: folders and files remained interleaved |
 | Downloads, 759 items | Passed: folders appeared among files at the correct Date modified positions |
+| Standard Open/Save dialog | Covered by loading the same `CFSFolder::CompareIDs` hook in the calling application process |
 | Change columns and refresh | Passed; mixed ordering restored consistently |
 | New Explorer tab | Passed; no crash or navigation redirection |
 | Desktop shortcut to the fixture | Passed; target remained open and did not redirect to Desktop |
