@@ -2,32 +2,91 @@
 // @id              explorer-mixed-name-sort
 // @name            Explorer mixed folder and file sorting
 // @description     Sorts filesystem folders and files together in one continuous order in Explorer and standard file dialogs
-// @version         0.3.0
+// @version         0.4.0
 // @author          Adam Love
 // @github          https://github.com/adamlove86
 // @homepage        https://github.com/adamlove86/windhawk-explorer-mixed-name-sort
 // @include         *
+// @exclude         AggregatorHost.exe
+// @exclude         audiodg.exe
 // @exclude         backgroundTaskHost.exe
 // @exclude         clang++.exe
-// @exclude         consent.exe
+// @exclude         cmd.exe
+// @exclude         codex-windows-sandbox-service.exe
 // @exclude         conhost.exe
+// @exclude         consent.exe
+// @exclude         ControlServer.exe
+// @exclude         crashpad_handler.exe
+// @exclude         CrossDeviceResume.exe
+// @exclude         CrossDeviceService.exe
 // @exclude         csrss.exe
+// @exclude         ctfmon.exe
 // @exclude         dwm.exe
+// @exclude         FileCoAuth.exe
 // @exclude         fontdrvhost.exe
 // @exclude         g++.exe
+// @exclude         GameInputRedistService.exe
+// @exclude         GameManagerService3.exe
+// @exclude         gamingservices.exe
+// @exclude         gamingservicesnet.exe
+// @exclude         gsudo.exe
+// @exclude         IGCC.exe
+// @exclude         IGCCTray.exe
+// @exclude         IntelAudioService.exe
+// @exclude         IntelCpHDCPSvc.exe
+// @exclude         IntelGraphicsSoftware*.exe
+// @exclude         ipf_helper.exe
+// @exclude         ipf_uf.exe
+// @exclude         ipfsvc.exe
+// @exclude         jhi_service.exe
+// @exclude         lghub_updater.exe
+// @exclude         lld.exe
 // @exclude         LockApp.exe
 // @exclude         lsass.exe
-// @exclude         lld.exe
+// @exclude         nvcontainer.exe
+// @exclude         NVDisplay.Container.exe
+// @exclude         NVIDIA Overlay.exe
+// @exclude         nvsphelper64.exe
+// @exclude         OfficeClickToRun.exe
+// @exclude         powershell.exe
+// @exclude         PresentMonService.exe
+// @exclude         pwsh.exe
+// @exclude         pythonw.exe
+// @exclude         razer_elevation_service.exe
+// @exclude         RazerAppEngine.exe
+// @exclude         razerwdl.exe
+// @exclude         RtkAudUService64.exe
+// @exclude         RzDLLService*.exe
+// @exclude         RzEngineMon.exe
 // @exclude         SearchHost.exe
+// @exclude         SecurityHealthSystray.exe
 // @exclude         services.exe
 // @exclude         ShellExperienceHost.exe
+// @exclude         sihost.exe
+// @exclude         smartscreen.exe
 // @exclude         smss.exe
+// @exclude         SpotifyLauncher.exe
 // @exclude         StartMenuExperienceHost.exe
 // @exclude         svchost.exe
-// @exclude         windhawk.exe
+// @exclude         TabTip.exe
+// @exclude         TbtP2pShortcutService.exe
+// @exclude         TextInputHost.exe
+// @exclude         ThunderboltService.exe
+// @exclude         unsecapp.exe
+// @exclude         UserOOBEBroker.exe
+// @exclude         VSHelper.exe
+// @exclude         VSSrv.exe
+// @exclude         WidgetBoard.exe
 // @exclude         windhawk-cli.exe
+// @exclude         windhawk.exe
 // @exclude         wininit.exe
 // @exclude         winlogon.exe
+// @exclude         wlanext.exe
+// @exclude         wslservice.exe
+// @exclude         WUDFHost.exe
+// @exclude         WWAHost.exe
+// @exclude         XboxService.exe
+// @exclude         XtuService.exe
 // @compilerOptions -lshlwapi -lshell32 -lole32 -loleaut32 -lpropsys -luuid
 // @license         GPL-3.0
 // ==/WindhawkMod==
@@ -44,6 +103,11 @@ together for every sortable column, so values such as **Name**, **Date
 modified**, **Date created**, **Type**, and **Size** form one continuous
 ascending or descending order.
 
+Browsable archive files (such as ZIPs) are treated as files, as Explorer itself
+treats them, so they sort with the other files instead of bypassing the mixed
+comparison. When sorting by **Type**, items of the same type are ordered by
+name.
+
 The comparison uses each column's typed Shell property value rather than its
 formatted text. Name is used as a deterministic tie-breaker. Items which truly
 have no value for a column compare as empty values; for example, folders can
@@ -53,6 +117,21 @@ The hook is limited to `CFSFolder::CompareIDs`. It is loaded in ordinary
 applications because modern file dialogs run inside the application which opens
 them, but excludes critical Windows processes. It does not hook activation,
 opening, navigation, tab, shortcut, or address-bar code paths.
+
+## Excluded programs
+
+Because file dialogs run inside each application, the mod loads into every
+program except those excluded. The built-in exclusion list skips critical
+Windows processes plus background services and console programs that never show
+a file dialog (driver helpers, updaters, game services, shells). That part of
+the list was collected from the programs installed on one PC, so it is
+incomplete: names for programs you don't have simply do nothing.
+
+To exclude more, open the mod in Windhawk, go to **Advanced**, and add the
+program's file name (for example MyService.exe, wildcards like Vendor*.exe
+work) to **Custom process exclusion list**. Task Manager's **Details** tab shows
+the file name of every running program. Exclusions apply to programs as they
+start.
 */
 // ==/WindhawkModReadme==
 
@@ -272,13 +351,30 @@ bool GetIsFolder(IShellFolder* shellFolder,
         }
     }
 
-    PCUITEMID_CHILD childItem = itemId;
-    SFGAOF attributes = SFGAO_FOLDER;
-    if (FAILED(shellFolder->GetAttributesOf(1, &childItem, &attributes))) {
-        return false;
+    // SFGAO_FOLDER alone also describes browsable archive files (ZIPs, etc.).
+    // Native Explorer treats those as files for its file/folder partition,
+    // so match that distinction using the actual filesystem attributes.
+    wchar_t path[32768];
+    DWORD fileAttributes = INVALID_FILE_ATTRIBUTES;
+    if (GetItemName(shellFolder, itemId, SHGDN_FORPARSING, path,
+                    ARRAYSIZE(path))) {
+        fileAttributes = GetFileAttributesW(path);
     }
 
-    *isFolder = (attributes & SFGAO_FOLDER) != 0;
+    if (fileAttributes != INVALID_FILE_ATTRIBUTES) {
+        *isFolder = (fileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    } else {
+        // Cloud, inaccessible, and other items may not expose an ordinary
+        // path. A browsable file can advertise FOLDER and STREAM together.
+        PCUITEMID_CHILD childItem = itemId;
+        SFGAOF attributes = SFGAO_FOLDER | SFGAO_STREAM;
+        if (FAILED(shellFolder->GetAttributesOf(1, &childItem, &attributes))) {
+            return false;
+        }
+
+        *isFolder = (attributes & SFGAO_FOLDER) != 0 &&
+                    (attributes & SFGAO_STREAM) == 0;
+    }
     if (hasCacheKey) {
         std::lock_guard<std::mutex> lock(g_cacheMutex);
         if (g_folderTypeCacheFolder == shellFolder) {
@@ -286,6 +382,24 @@ bool GetIsFolder(IShellFolder* shellFolder,
         }
     }
     return true;
+}
+
+// System.ItemTypeText ({B725F130-47EF-101A-A5F1-02608C9EEBAC}, 4): the
+// "Type" column. Defined locally to avoid depending on propkey.h linkage.
+const PROPERTYKEY kItemTypeTextKey = {
+    {0xB725F130, 0x47EF, 0x101A, {0xA5, 0xF1, 0x02, 0x60, 0x8C, 0x9E, 0xEB, 0xAC}},
+    4};
+
+bool IsTypeColumn(IShellFolder* shellFolder, UINT column) {
+    // CFSFolder's column zero is Name, never Type.
+    if (column == 0) {
+        return false;
+    }
+
+    auto shellFolder2 = reinterpret_cast<IShellFolder2*>(shellFolder);
+    PROPERTYKEY propertyKey;
+    return SUCCEEDED(shellFolder2->MapColumnToSCID(column, &propertyKey)) &&
+           IsEqualPropertyKey(propertyKey, kItemTypeTextKey);
 }
 
 HRESULT WINAPI CFSFolder_CompareIDs_Hook(
@@ -299,23 +413,31 @@ HRESULT WINAPI CFSFolder_CompareIDs_Hook(
         return CompareIDs_Original(shellFolder, sortParameter, itemId1, itemId2);
     };
 
-    if (!shellFolder || !itemId1 || !itemId2) {
+    // Canonical comparisons check identity and can include offline locations.
+    if (!shellFolder || !itemId1 || !itemId2 ||
+        (static_cast<ULONG_PTR>(sortParameter) & SHCIDS_CANONICALONLY)) {
         return original();
     }
 
     // Explorer's native comparator already has the correct and optimized
     // behavior for two files or two folders. Only replace cross-type
     // comparisons, which are where Explorer imposes its folder/file block.
+    //
+    // Exception (v0.4.2): the Type column. Native Explorer does not reliably
+    // sub-sort items of the same type by name, so Type comparisons always go
+    // through the typed-value path below: compare the type text, then fall
+    // back to a natural-order Name tie-break.
+    const UINT column = static_cast<UINT>(sortParameter) & SHCIDS_COLUMNMASK;
+    int comparison = 0;
+
     bool isFolder1;
     bool isFolder2;
     if (GetIsFolder(shellFolder, itemId1, &isFolder1) &&
         GetIsFolder(shellFolder, itemId2, &isFolder2) &&
-        isFolder1 == isFolder2) {
+        isFolder1 == isFolder2 &&
+        !IsTypeColumn(shellFolder, column)) {
         return original();
     }
-
-    const UINT column = static_cast<UINT>(sortParameter) & SHCIDS_COLUMNMASK;
-    int comparison = 0;
 
     // CFSFolder's column zero is its Name column. Keep the known-good display
     // name path for it; current Explorer builds can expose a private name SCID.
